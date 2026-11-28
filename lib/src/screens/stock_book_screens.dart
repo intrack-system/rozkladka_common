@@ -523,6 +523,13 @@ class _StockCardScreenState extends State<StockCardScreen> {
             child: Table(
               border: TableBorder.all(color: Colors.black38),
               defaultColumnWidth: const IntrinsicColumnWidth(),
+              // Текстові графи — фіксованої ширини з переносом, решта — за
+              // вмістом: менше гортати вбік.
+              columnWidths: const {
+                2: FixedColumnWidth(170),
+                3: FixedColumnWidth(150),
+                7: FixedColumnWidth(130),
+              },
               children: [
                 TableRow(
                   decoration: const BoxDecoration(color: Color(0x14000000)),
