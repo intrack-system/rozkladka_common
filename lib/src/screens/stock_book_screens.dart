@@ -259,7 +259,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
             TextFormField(
               controller: _name,
               decoration: const InputDecoration(
-                labelText: 'Найменування або однорідна група (вид)',
+                labelText: 'Найменування або однорідна група',
                 helperText:
                     'Найменування — власна назва предмета (чіп AR6739); '
                     'однорідна група — напр. свердло 6×80',
@@ -374,7 +374,8 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
               TextFormField(
                 controller: _document,
                 decoration: const InputDecoration(
-                  labelText: '№ та назва документа (підстава надходження)',
+                  labelText: '№ та назва документа',
+                  helperText: 'Підстава надходження',
                 ),
                 validator: (v) => _need(v, 'документ'),
               ),
