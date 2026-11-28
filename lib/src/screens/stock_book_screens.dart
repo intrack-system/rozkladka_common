@@ -1,0 +1,667 @@
+import 'package:flutter/material.dart';
+
+import '../stock_book.dart';
+
+String _num(double v) => v == v.roundToDouble()
+    ? '${v.toInt()}'
+    : v
+          .toStringAsFixed(3)
+          .replaceFirst(RegExp(r'0+$'), '')
+          .replaceAll('.', ',');
+
+double? _parse(String s) => double.tryParse(s.trim().replaceAll(',', '.'));
+
+String _date(String iso) {
+  final p = iso.split('-');
+  return p.length == 3 ? '${p[2]}.${p[1]}.${p[0]}' : iso;
+}
+
+String _today() => DateTime.now().toIso8601String().substring(0, 10);
+
+String _stamp(DateTime t) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(t.day)}.${two(t.month)}.${t.year} ${two(t.hour)}:${two(t.minute)}';
+}
+
+/// Книга обліку запасів: картки запасів з залишком.
+class StockBookScreen extends StatefulWidget {
+  final StockBookStore store;
+  final String title;
+
+  const StockBookScreen({
+    super.key,
+    required this.store,
+    this.title = 'Книга обліку запасів',
+  });
+
+  @override
+  State<StockBookScreen> createState() => _StockBookScreenState();
+}
+
+class _StockBookScreenState extends State<StockBookScreen> {
+  List<StockCard> _cards = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final c = await widget.store.cards();
+    if (mounted) setState(() => _cards = c);
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.title)),
+    floatingActionButton: widget.store.readOnly
+        ? null
+        : FloatingActionButton.extended(
+            icon: const Icon(Icons.add),
+            label: const Text('Новий запас'),
+            onPressed: () => _open(StockCardFormScreen(store: widget.store)),
+          ),
+    body: _cards.isEmpty
+        ? const Center(child: Text('Запасів ще немає.'))
+        : ListView(
+            padding: const EdgeInsets.only(bottom: 88),
+            children: [
+              for (final c in _cards)
+                ListTile(
+                  title: Text(c.name),
+                  subtitle: Text(
+                    [
+                      if (c.nomenclature?.isNotEmpty ?? false)
+                        'ном. № ${c.nomenclature}',
+                      c.warehouse,
+                      'залишок ${_num(c.balance)} ${c.unit}',
+                      if (c.norm != null) 'норма ${_num(c.norm!)}',
+                    ].join(' · '),
+                  ),
+                  onTap: () =>
+                      _open(StockCardScreen(store: widget.store, card: c)),
+                ),
+            ],
+          ),
+  );
+}
+
+/// Поле дати: вибір з календаря, значення РРРР-ММ-ДД.
+class _DateField extends StatelessWidget {
+  final String label;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  const _DateField(this.label, this.value, this.onChanged);
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: () async {
+      final d = await showDatePicker(
+        context: context,
+        initialDate: DateTime.tryParse(value) ?? DateTime.now(),
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2100),
+      );
+      if (d != null) onChanged(d.toIso8601String().substring(0, 10));
+    },
+    child: InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: const Icon(Icons.calendar_today_outlined),
+      ),
+      child: Text(_date(value)),
+    ),
+  );
+}
+
+/// Картка запасу (вноситься один раз; поки виправляється вручну).
+class StockCardFormScreen extends StatefulWidget {
+  final StockBookStore store;
+  final StockCard? card;
+
+  const StockCardFormScreen({super.key, required this.store, this.card});
+
+  @override
+  State<StockCardFormScreen> createState() => _StockCardFormScreenState();
+}
+
+class _StockCardFormScreenState extends State<StockCardFormScreen> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.card?.name);
+  late final _nomenclature = TextEditingController(
+    text: widget.card?.nomenclature,
+  );
+  late final _unit = TextEditingController(text: widget.card?.unit ?? 'шт.');
+  late final _brand = TextEditingController(text: widget.card?.brand);
+  late final _norm = TextEditingController(
+    text: widget.card?.norm == null ? '' : _num(widget.card!.norm!),
+  );
+  late final _metals = [
+    for (final m in widget.card?.metals ?? const <PreciousMetal>[])
+      (
+        TextEditingController(text: m.name),
+        TextEditingController(text: _num(m.grams)),
+      ),
+  ];
+  late bool _hasMetals = _metals.isNotEmpty;
+  List<String> _warehouses = [];
+  late String? _warehouse = widget.card?.warehouse;
+  // Перше надходження — для нової картки.
+  var _date = _today();
+  final _document = TextEditingController();
+  final _from = TextEditingController();
+  final _quantity = TextEditingController();
+
+  bool get _isNew => widget.card == null;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.warehouses().then((w) {
+      if (mounted) {
+        setState(() {
+          _warehouses = w;
+          if (_warehouse == null || !w.contains(_warehouse)) {
+            _warehouse = w.contains(_warehouse) ? _warehouse : w.firstOrNull;
+          }
+        });
+      }
+    });
+  }
+
+  String? _need(String? v, String what) =>
+      (v ?? '').trim().isEmpty ? 'Вкажіть $what' : null;
+
+  String? _number(String? v, {bool required = false}) {
+    if ((v ?? '').trim().isEmpty) return required ? 'Вкажіть число' : null;
+    final n = _parse(v!);
+    return n == null || n < 0 ? 'Вкажіть число' : null;
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate() || _warehouse == null) return;
+    String? text(TextEditingController c) =>
+        c.text.trim().isEmpty ? null : c.text.trim();
+    final card = StockCard(
+      uid: widget.card?.uid ?? '',
+      warehouse: _warehouse!,
+      name: _name.text.trim(),
+      nomenclature: text(_nomenclature),
+      unit: _unit.text.trim(),
+      brand: text(_brand),
+      norm: _parse(_norm.text),
+      metals: _hasMetals
+          ? [
+              for (final (n, g) in _metals)
+                PreciousMetal(n.text.trim(), _parse(g.text)!),
+            ]
+          : const [],
+      balance: widget.card?.balance ?? 0,
+    );
+    try {
+      await widget.store.saveCard(
+        card,
+        first: _isNew
+            ? StockRow(
+                date: _date,
+                document: _document.text.trim(),
+                counterparty: _from.text.trim(),
+                inQty: _parse(_quantity.text)!,
+                createdAt: DateTime.now().toIso8601String(),
+              )
+            : null,
+      );
+    } on Exception catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
+      }
+      return;
+    }
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = Theme.of(context).textTheme.titleSmall;
+    return Scaffold(
+      appBar: AppBar(title: Text(_isNew ? 'Новий запас' : 'Картка запасу')),
+      body: Form(
+        key: _form,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            DropdownButtonFormField<String>(
+              key: ValueKey('w-$_warehouse-${_warehouses.length}'),
+              initialValue: _warehouse,
+              isExpanded: true,
+              itemHeight: null,
+              isDense: false,
+              decoration: const InputDecoration(labelText: 'Склад'),
+              items: [
+                for (final w in _warehouses)
+                  DropdownMenuItem(
+                    value: w,
+                    child: Text(w, style: const TextStyle(fontSize: 13.5)),
+                  ),
+              ],
+              onChanged: (w) => setState(() => _warehouse = w),
+              validator: (w) => w == null ? 'Оберіть склад' : null,
+            ),
+            TextFormField(
+              controller: _name,
+              decoration: const InputDecoration(
+                labelText: 'Найменування або однорідна група (вид)',
+                helperText:
+                    'Найменування — власна назва предмета (чіп AR6739); '
+                    'однорідна група — напр. свердло 6×80',
+              ),
+              validator: (v) => _need(v, 'найменування'),
+            ),
+            TextFormField(
+              controller: _nomenclature,
+              decoration: const InputDecoration(
+                labelText: 'Номенклатурний номер',
+              ),
+            ),
+            TextFormField(
+              controller: _unit,
+              decoration: const InputDecoration(labelText: 'Одиниця виміру'),
+              validator: (v) => _need(v, 'одиницю'),
+            ),
+            TextFormField(
+              controller: _brand,
+              decoration: const InputDecoration(labelText: 'Марка, ґатунок'),
+            ),
+            TextFormField(
+              controller: _norm,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(labelText: 'Норма запасу'),
+              validator: _number,
+            ),
+            DropdownButtonFormField<bool>(
+              initialValue: _hasMetals,
+              isExpanded: true,
+              itemHeight: null,
+              isDense: false,
+              decoration: const InputDecoration(
+                labelText: 'Дорогоцінні метали',
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: false,
+                  child: Text('Немає дорогоцінних металів'),
+                ),
+                DropdownMenuItem(
+                  value: true,
+                  child: Text('Є дорогоцінні метали'),
+                ),
+              ],
+              onChanged: (v) => setState(() {
+                _hasMetals = v == true;
+                if (_hasMetals && _metals.isEmpty) {
+                  _metals.add((
+                    TextEditingController(),
+                    TextEditingController(),
+                  ));
+                }
+              }),
+            ),
+            if (_hasMetals) ...[
+              for (final (i, (n, g)) in _metals.indexed)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: TextFormField(
+                        controller: n,
+                        decoration: const InputDecoration(
+                          labelText: 'Найменування, вид',
+                        ),
+                        validator: (v) => _need(v, 'метал'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: TextFormField(
+                        controller: g,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(labelText: 'Маса, г'),
+                        validator: (v) => _number(v, required: true),
+                      ),
+                    ),
+                    if (_metals.length > 1)
+                      IconButton(
+                        icon: const Icon(Icons.remove_circle_outline),
+                        tooltip: 'Прибрати',
+                        onPressed: () => setState(() => _metals.removeAt(i)),
+                      ),
+                  ],
+                ),
+              TextButton.icon(
+                onPressed: () => setState(
+                  () => _metals.add((
+                    TextEditingController(),
+                    TextEditingController(),
+                  )),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Ще дорогоцінний метал'),
+              ),
+            ],
+            if (_isNew) ...[
+              const SizedBox(height: 16),
+              Text('Надходження', style: heading),
+              _DateField(
+                'Дата запису',
+                _date,
+                (d) => setState(() => _date = d),
+              ),
+              TextFormField(
+                controller: _document,
+                decoration: const InputDecoration(
+                  labelText: '№ та назва документа (підстава надходження)',
+                ),
+                validator: (v) => _need(v, 'документ'),
+              ),
+              TextFormField(
+                controller: _from,
+                decoration: const InputDecoration(
+                  labelText: 'Від кого отримано',
+                ),
+                validator: (v) => _need(v, 'від кого отримано'),
+              ),
+              TextFormField(
+                controller: _quantity,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Кількість'),
+                validator: (v) =>
+                    (_parse(v ?? '') ?? 0) > 0 ? null : 'Вкажіть кількість',
+              ),
+            ],
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: widget.store.readOnly ? null : _save,
+              child: const Text('Зберегти'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Щоденний облік запасу: рядки руху з залишком і контролем передачі.
+class StockCardScreen extends StatefulWidget {
+  final StockBookStore store;
+  final StockCard card;
+
+  const StockCardScreen({super.key, required this.store, required this.card});
+
+  @override
+  State<StockCardScreen> createState() => _StockCardScreenState();
+}
+
+class _StockCardScreenState extends State<StockCardScreen> {
+  late StockCard _card = widget.card;
+  List<StockRow> _rows = [];
+  List<String> _exports = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final rows = await widget.store.rows(_card.uid);
+    final exports = await widget.store.exports();
+    final card = (await widget.store.cards())
+        .where((c) => c.uid == _card.uid)
+        .firstOrNull;
+    if (!mounted) return;
+    setState(() {
+      _rows = rows;
+      _exports = exports;
+      if (card != null) _card = card;
+    });
+  }
+
+  Future<void> _addRow() async {
+    final balance = runningBalances(_rows).lastOrNull ?? 0;
+    final row = await showDialog<StockRow>(
+      context: context,
+      builder: (_) => _RowDialog(balance: balance, unit: _card.unit),
+    );
+    if (row == null) return;
+    try {
+      await widget.store.addRow(_card.uid, row);
+    } on Exception catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _card;
+    final balances = runningBalances(_rows);
+    const head = TextStyle(fontWeight: FontWeight.w600, fontSize: 13);
+    const cell = TextStyle(fontSize: 13);
+    Widget pad(String t, [TextStyle style = cell]) => Padding(
+      padding: const EdgeInsets.all(6),
+      child: Text(t, style: style),
+    );
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(c.name),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Картка запасу',
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      StockCardFormScreen(store: widget.store, card: c),
+                ),
+              );
+              _load();
+            },
+          ),
+        ],
+      ),
+      floatingActionButton: widget.store.readOnly
+          ? null
+          : FloatingActionButton.extended(
+              icon: const Icon(Icons.add),
+              label: const Text('Внести рух'),
+              onPressed: _addRow,
+            ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+        children: [
+          Text(
+            [
+              'Склад: ${c.warehouse}',
+              if (c.nomenclature?.isNotEmpty ?? false)
+                'Номенклатурний номер: ${c.nomenclature}',
+              'Одиниця виміру: ${c.unit}',
+              if (c.brand?.isNotEmpty ?? false) 'Марка, ґатунок: ${c.brand}',
+              if (c.norm != null) 'Норма запасу: ${_num(c.norm!)}',
+              c.metals.isEmpty
+                  ? 'Дорогоцінних металів немає'
+                  : 'Дорогоцінні метали: ${c.metals.map((m) => '${m.name} — ${_num(m.grams)} г').join('; ')}',
+              'Залишок: ${_num(c.balance)} ${c.unit}',
+            ].join('\n'),
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Table(
+              border: TableBorder.all(color: Colors.black38),
+              defaultColumnWidth: const IntrinsicColumnWidth(),
+              children: [
+                TableRow(
+                  decoration: const BoxDecoration(color: Color(0x14000000)),
+                  children: [
+                    for (final h in [
+                      '№ з/п',
+                      'Дата запису',
+                      '№ та назва документа',
+                      'Від кого отримано й кому надано',
+                      'Надходження',
+                      'Вибуття',
+                      'Залишок',
+                      'Контроль',
+                    ])
+                      pad(h, head),
+                  ],
+                ),
+                for (final (i, r) in _rows.indexed)
+                  TableRow(
+                    children: [
+                      pad('${i + 1}'),
+                      pad(_date(r.date)),
+                      pad(r.document),
+                      pad(r.counterparty),
+                      pad(r.inQty == 0 ? '' : _num(r.inQty)),
+                      pad(r.outQty == 0 ? '' : _num(r.outQty)),
+                      pad(_num(balances[i])),
+                      pad(switch (controlFor(r, _exports)) {
+                        final t? => 'передано ${_stamp(t)}',
+                        null => 'не передано',
+                      }),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RowDialog extends StatefulWidget {
+  final double balance;
+  final String unit;
+
+  const _RowDialog({required this.balance, required this.unit});
+
+  @override
+  State<_RowDialog> createState() => _RowDialogState();
+}
+
+class _RowDialogState extends State<_RowDialog> {
+  final _form = GlobalKey<FormState>();
+  var _in = true;
+  var _date = _today();
+  final _document = TextEditingController();
+  final _who = TextEditingController();
+  final _quantity = TextEditingController();
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Рух запасу'),
+    content: Form(
+      key: _form,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, label: Text('Надходження')),
+                ButtonSegment(value: false, label: Text('Вибуття')),
+              ],
+              selected: {_in},
+              onSelectionChanged: (s) => setState(() => _in = s.first),
+            ),
+            _DateField('Дата запису', _date, (d) => setState(() => _date = d)),
+            TextFormField(
+              controller: _document,
+              decoration: const InputDecoration(
+                labelText: '№ та назва документа',
+              ),
+              validator: (v) =>
+                  (v ?? '').trim().isEmpty ? 'Вкажіть документ' : null,
+            ),
+            TextFormField(
+              controller: _who,
+              decoration: InputDecoration(
+                labelText: _in ? 'Від кого отримано' : 'Кому надано',
+              ),
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Вкажіть' : null,
+            ),
+            TextFormField(
+              controller: _quantity,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Кількість, ${widget.unit}',
+                helperText: _in
+                    ? null
+                    : 'Залишок: ${_num(widget.balance)} ${widget.unit}',
+              ),
+              validator: (v) {
+                final q = _parse(v ?? '') ?? 0;
+                if (q <= 0) return 'Вкажіть кількість';
+                if (!_in && q > widget.balance + 1e-9) {
+                  return 'Більше за залишок';
+                }
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Скасувати'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_form.currentState!.validate()) return;
+          final q = _parse(_quantity.text)!;
+          Navigator.pop(
+            context,
+            StockRow(
+              date: _date,
+              document: _document.text.trim(),
+              counterparty: _who.text.trim(),
+              inQty: _in ? q : 0,
+              outQty: _in ? 0 : q,
+              createdAt: DateTime.now().toIso8601String(),
+            ),
+          );
+        },
+        child: const Text('Внести'),
+      ),
+    ],
+  );
+}

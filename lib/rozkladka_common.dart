@@ -19,3 +19,5 @@ export 'src/screens/qr_scan_screen.dart';
 export 'src/qr_pack.dart';
 export 'src/screens/pack_screens.dart';
 export 'src/transfer.dart';
+export 'src/stock_book.dart';
+export 'src/screens/stock_book_screens.dart';
