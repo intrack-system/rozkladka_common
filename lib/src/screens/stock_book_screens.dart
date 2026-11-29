@@ -28,10 +28,19 @@ class StockBookScreen extends StatefulWidget {
   final StockBookStore store;
   final String title;
 
+  /// Довідка за знаком «?» у шапці; null — без довідки.
+  final String? help;
+
+  /// Кнопка «Новий запас» (у РозкладкаЕ запаси додаються через «Прийняти
+  /// майно»).
+  final bool canAdd;
+
   const StockBookScreen({
     super.key,
     required this.store,
     this.title = 'Книга обліку запасів',
+    this.help,
+    this.canAdd = true,
   });
 
   @override
@@ -59,8 +68,30 @@ class _StockBookScreenState extends State<StockBookScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
-    floatingActionButton: widget.store.readOnly
+    appBar: AppBar(
+      title: Text(widget.title),
+      actions: [
+        if (widget.help case final help?)
+          IconButton(
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'Довідка',
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (c) => AlertDialog(
+                title: Text(widget.title),
+                content: Text(help),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(c),
+                    child: const Text('Зрозуміло'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+    floatingActionButton: widget.store.readOnly || !widget.canAdd
         ? null
         : FloatingActionButton.extended(
             icon: const Icon(Icons.add),
