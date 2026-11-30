@@ -112,7 +112,6 @@ class _StockBookScreenState extends State<StockBookScreen> {
                         'ном. № ${c.nomenclature}',
                       c.warehouse,
                       'залишок ${_num(c.balance)} ${c.unit}',
-                      if (c.norm != null) 'норма ${_num(c.norm!)}',
                     ].join(' · '),
                   ),
                   onTap: () =>
@@ -170,10 +169,6 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
     text: widget.card?.nomenclature,
   );
   late final _unit = TextEditingController(text: widget.card?.unit ?? 'шт.');
-  late final _brand = TextEditingController(text: widget.card?.brand);
-  late final _norm = TextEditingController(
-    text: widget.card?.norm == null ? '' : _num(widget.card!.norm!),
-  );
   late final _metals = [
     for (final m in widget.card?.metals ?? const <PreciousMetal>[])
       (
@@ -226,8 +221,10 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
       name: _name.text.trim(),
       nomenclature: text(_nomenclature),
       unit: _unit.text.trim(),
-      brand: text(_brand),
-      norm: _parse(_norm.text),
+      // Марку й норму запасу прибрано з форми (вказівка 30.11.2026);
+      // внесені раніше значення зберігаються.
+      brand: widget.card?.brand,
+      norm: widget.card?.norm,
       metals: _hasMetals
           ? [
               for (final (n, g) in _metals)
@@ -307,18 +304,6 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
               controller: _unit,
               decoration: const InputDecoration(labelText: 'Одиниця виміру'),
               validator: (v) => _need(v, 'одиницю'),
-            ),
-            TextFormField(
-              controller: _brand,
-              decoration: const InputDecoration(labelText: 'Марка, ґатунок'),
-            ),
-            TextFormField(
-              controller: _norm,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: 'Норма запасу'),
-              validator: _number,
             ),
             DropdownButtonFormField<bool>(
               initialValue: _hasMetals,
@@ -540,8 +525,6 @@ class _StockCardScreenState extends State<StockCardScreen> {
               if (c.nomenclature?.isNotEmpty ?? false)
                 'Номенклатурний номер: ${c.nomenclature}',
               'Одиниця виміру: ${c.unit}',
-              if (c.brand?.isNotEmpty ?? false) 'Марка, ґатунок: ${c.brand}',
-              if (c.norm != null) 'Норма запасу: ${_num(c.norm!)}',
               c.metals.isEmpty
                   ? 'Дорогоцінних металів немає'
                   : 'Дорогоцінні метали: ${c.metals.map((m) => '${m.name} — ${_num(m.grams)} г').join('; ')}',
