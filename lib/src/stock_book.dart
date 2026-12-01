@@ -123,4 +123,8 @@ abstract class StockBookStore {
 
   /// Зміни заборонені (строк дії доступу минув).
   bool get readOnly => false;
+
+  /// Документи вибуття для складу [warehouse] — вибір у «Рух майна»;
+  /// порожньо — назва документа вписується вручну.
+  List<String> outDocuments(String warehouse) => const [];
 }

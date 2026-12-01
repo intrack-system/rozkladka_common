@@ -464,7 +464,11 @@ class _StockCardScreenState extends State<StockCardScreen> {
     final balance = runningBalances(_rows).lastOrNull ?? 0;
     final row = await showDialog<StockRow>(
       context: context,
-      builder: (_) => _RowDialog(balance: balance, unit: _card.unit),
+      builder: (_) => _RowDialog(
+        balance: balance,
+        unit: _card.unit,
+        outDocuments: widget.store.outDocuments(_card.warehouse),
+      ),
     );
     if (row == null) return;
     try {
@@ -513,7 +517,7 @@ class _StockCardScreenState extends State<StockCardScreen> {
           ? null
           : FloatingActionButton.extended(
               icon: const Icon(Icons.add),
-              label: const Text('Внести рух'),
+              label: const Text('Рух майна'),
               onPressed: _addRow,
             ),
       body: ListView(
@@ -590,7 +594,13 @@ class _RowDialog extends StatefulWidget {
   final double balance;
   final String unit;
 
-  const _RowDialog({required this.balance, required this.unit});
+  final List<String> outDocuments;
+
+  const _RowDialog({
+    required this.balance,
+    required this.unit,
+    this.outDocuments = const [],
+  });
 
   @override
   State<_RowDialog> createState() => _RowDialogState();
@@ -601,12 +611,16 @@ class _RowDialogState extends State<_RowDialog> {
   var _in = true;
   var _date = _today();
   final _document = TextEditingController();
+  // Вибуття: назва документа (меню за складом), номер, дата документа.
+  late String? _outName = widget.outDocuments.firstOrNull;
+  final _outName2 = TextEditingController();
+  final _outNumber = TextEditingController();
   final _who = TextEditingController();
   final _quantity = TextEditingController();
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Рух запасу'),
+    title: const Text('Рух майна'),
     content: Form(
       key: _form,
       child: SingleChildScrollView(
@@ -621,15 +635,60 @@ class _RowDialogState extends State<_RowDialog> {
               selected: {_in},
               onSelectionChanged: (s) => setState(() => _in = s.first),
             ),
-            _DateField('Дата запису', _date, (d) => setState(() => _date = d)),
-            TextFormField(
-              controller: _document,
-              decoration: const InputDecoration(
-                labelText: '№ та назва документа',
+            if (_in) ...[
+              _DateField(
+                'Дата запису',
+                _date,
+                (d) => setState(() => _date = d),
               ),
-              validator: (v) =>
-                  (v ?? '').trim().isEmpty ? 'Вкажіть документ' : null,
-            ),
+              TextFormField(
+                controller: _document,
+                decoration: const InputDecoration(
+                  labelText: '№ та назва документа',
+                ),
+                validator: (v) =>
+                    (v ?? '').trim().isEmpty ? 'Вкажіть документ' : null,
+              ),
+            ] else ...[
+              if (widget.outDocuments.isEmpty)
+                TextFormField(
+                  controller: _outName2,
+                  decoration: const InputDecoration(
+                    labelText: 'Назва документа',
+                  ),
+                  validator: (v) =>
+                      (v ?? '').trim().isEmpty ? 'Вкажіть документ' : null,
+                )
+              else
+                DropdownButtonFormField<String>(
+                  initialValue: _outName,
+                  isExpanded: true,
+                  itemHeight: null,
+                  isDense: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Назва документа',
+                  ),
+                  items: [
+                    for (final d in widget.outDocuments)
+                      DropdownMenuItem(
+                        value: d,
+                        child: Text(d, style: const TextStyle(fontSize: 13.5)),
+                      ),
+                  ],
+                  onChanged: (d) => setState(() => _outName = d),
+                ),
+              TextFormField(
+                controller: _outNumber,
+                decoration: const InputDecoration(labelText: 'Номер документа'),
+                validator: (v) =>
+                    (v ?? '').trim().isEmpty ? 'Вкажіть номер' : null,
+              ),
+              _DateField(
+                'Дата документа',
+                _date,
+                (d) => setState(() => _date = d),
+              ),
+            ],
             TextFormField(
               controller: _who,
               decoration: InputDecoration(
@@ -674,7 +733,10 @@ class _RowDialogState extends State<_RowDialog> {
             context,
             StockRow(
               date: _date,
-              document: _document.text.trim(),
+              document: _in
+                  ? _document.text.trim()
+                  : '${widget.outDocuments.isEmpty ? _outName2.text.trim() : _outName} '
+                        '№ ${_outNumber.text.trim()}',
               counterparty: _who.text.trim(),
               inQty: _in ? q : 0,
               outQty: _in ? 0 : q,
