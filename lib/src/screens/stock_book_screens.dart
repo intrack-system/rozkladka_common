@@ -629,9 +629,21 @@ class _RowDialogState extends State<_RowDialog> {
           children: [
             SegmentedButton<bool>(
               showSelectedIcon: false,
+              style: const ButtonStyle(
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 6),
+                ),
+              ),
               segments: const [
-                ButtonSegment(value: true, label: Text('Надходження')),
-                ButtonSegment(value: false, label: Text('Вибуття')),
+                // Слово цілим: без розриву посередині.
+                ButtonSegment(
+                  value: true,
+                  label: FittedBox(child: Text('Надходження', softWrap: false)),
+                ),
+                ButtonSegment(
+                  value: false,
+                  label: FittedBox(child: Text('Вибуття', softWrap: false)),
+                ),
               ],
               selected: {_in},
               onSelectionChanged: (s) => setState(() => _in = s.first),
