@@ -207,7 +207,7 @@ class _QrSeriesScanScreenState extends State<QrSeriesScanScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title),
+        title: Text(widget.title, maxLines: 3),
         actions: [
           IconButton(
             icon: const Icon(Icons.image_outlined),

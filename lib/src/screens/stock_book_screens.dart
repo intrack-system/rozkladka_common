@@ -69,7 +69,7 @@ class _StockBookScreenState extends State<StockBookScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.title),
+      title: Text(widget.title, maxLines: 3),
       actions: [
         if (widget.help case final help?)
           IconButton(
@@ -143,7 +143,7 @@ class _DateField extends StatelessWidget {
     },
     child: InputDecorator(
       decoration: InputDecoration(
-        labelText: label,
+        label: Text(label),
         suffixIcon: const Icon(Icons.calendar_today_outlined),
       ),
       child: Text(_date(value)),
@@ -261,7 +261,9 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
   Widget build(BuildContext context) {
     final heading = Theme.of(context).textTheme.titleSmall;
     return Scaffold(
-      appBar: AppBar(title: Text(_isNew ? 'Новий запас' : 'Картка запасу')),
+      appBar: AppBar(
+        title: Text(_isNew ? 'Новий запас' : 'Картка запасу', maxLines: 3),
+      ),
       body: Form(
         key: _form,
         child: ListView(
@@ -273,7 +275,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
               isExpanded: true,
               itemHeight: null,
               isDense: false,
-              decoration: const InputDecoration(labelText: 'Склад'),
+              decoration: const InputDecoration(label: Text('Склад')),
               items: [
                 for (final w in _warehouses)
                   DropdownMenuItem(
@@ -287,7 +289,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
             TextFormField(
               controller: _name,
               decoration: const InputDecoration(
-                labelText: 'Найменування або однорідна група',
+                label: Text('Найменування або однорідна група'),
                 helperText:
                     'Найменування — власна назва предмета (чіп AR6739); '
                     'однорідна група — напр. свердло 6×80',
@@ -297,12 +299,12 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
             TextFormField(
               controller: _nomenclature,
               decoration: const InputDecoration(
-                labelText: 'Номенклатурний номер',
+                label: Text('Номенклатурний номер'),
               ),
             ),
             TextFormField(
               controller: _unit,
-              decoration: const InputDecoration(labelText: 'Одиниця виміру'),
+              decoration: const InputDecoration(label: Text('Одиниця виміру')),
               validator: (v) => _need(v, 'одиницю'),
             ),
             DropdownButtonFormField<bool>(
@@ -311,7 +313,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
               itemHeight: null,
               isDense: false,
               decoration: const InputDecoration(
-                labelText: 'Дорогоцінні метали',
+                label: Text('Дорогоцінні метали'),
               ),
               items: const [
                 DropdownMenuItem(
@@ -343,7 +345,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
                       child: TextFormField(
                         controller: n,
                         decoration: const InputDecoration(
-                          labelText: 'Найменування, вид',
+                          label: Text('Найменування, вид'),
                         ),
                         validator: (v) => _need(v, 'метал'),
                       ),
@@ -356,7 +358,9 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(labelText: 'Маса, г'),
+                        decoration: const InputDecoration(
+                          label: Text('Маса, г'),
+                        ),
                         validator: (v) => _number(v, required: true),
                       ),
                     ),
@@ -390,7 +394,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
               TextFormField(
                 controller: _document,
                 decoration: const InputDecoration(
-                  labelText: '№ та назва документа',
+                  label: Text('№ та назва документа'),
                   helperText: 'Підстава надходження',
                 ),
                 validator: (v) => _need(v, 'документ'),
@@ -398,7 +402,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
               TextFormField(
                 controller: _from,
                 decoration: const InputDecoration(
-                  labelText: 'Від кого отримано',
+                  label: Text('Від кого отримано'),
                 ),
                 validator: (v) => _need(v, 'від кого отримано'),
               ),
@@ -407,7 +411,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(labelText: 'Кількість'),
+                decoration: const InputDecoration(label: Text('Кількість')),
                 validator: (v) =>
                     (_parse(v ?? '') ?? 0) > 0 ? null : 'Вкажіть кількість',
               ),
@@ -495,7 +499,7 @@ class _StockCardScreenState extends State<StockCardScreen> {
     );
     return Scaffold(
       appBar: AppBar(
-        title: Text(c.name),
+        title: Text(c.name, maxLines: 3),
         actions: [
           IconButton(
             icon: const Icon(Icons.edit_outlined),
@@ -657,7 +661,7 @@ class _RowDialogState extends State<_RowDialog> {
               TextFormField(
                 controller: _document,
                 decoration: const InputDecoration(
-                  labelText: '№ та назва документа',
+                  label: Text('№ та назва документа'),
                 ),
                 validator: (v) =>
                     (v ?? '').trim().isEmpty ? 'Вкажіть документ' : null,
@@ -667,7 +671,7 @@ class _RowDialogState extends State<_RowDialog> {
                 TextFormField(
                   controller: _outName2,
                   decoration: const InputDecoration(
-                    labelText: 'Назва документа',
+                    label: Text('Назва документа'),
                   ),
                   validator: (v) =>
                       (v ?? '').trim().isEmpty ? 'Вкажіть документ' : null,
@@ -679,7 +683,7 @@ class _RowDialogState extends State<_RowDialog> {
                   itemHeight: null,
                   isDense: false,
                   decoration: const InputDecoration(
-                    labelText: 'Назва документа',
+                    label: Text('Назва документа'),
                   ),
                   items: [
                     for (final d in widget.outDocuments)
@@ -692,7 +696,9 @@ class _RowDialogState extends State<_RowDialog> {
                 ),
               TextFormField(
                 controller: _outNumber,
-                decoration: const InputDecoration(labelText: 'Номер документа'),
+                decoration: const InputDecoration(
+                  label: Text('Номер документа'),
+                ),
                 validator: (v) =>
                     (v ?? '').trim().isEmpty ? 'Вкажіть номер' : null,
               ),
@@ -705,7 +711,7 @@ class _RowDialogState extends State<_RowDialog> {
             TextFormField(
               controller: _who,
               decoration: InputDecoration(
-                labelText: _in ? 'Від кого отримано' : 'Кому надано',
+                label: Text(_in ? 'Від кого отримано' : 'Кому надано'),
               ),
               validator: (v) => (v ?? '').trim().isEmpty ? 'Вкажіть' : null,
             ),
@@ -715,7 +721,7 @@ class _RowDialogState extends State<_RowDialog> {
                 decimal: true,
               ),
               decoration: InputDecoration(
-                labelText: 'Кількість, ${widget.unit}',
+                label: Text('Кількість, ${widget.unit}'),
                 helperText: _in
                     ? null
                     : 'Залишок: ${_num(widget.balance)} ${widget.unit}',

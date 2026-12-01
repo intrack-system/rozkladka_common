@@ -183,7 +183,7 @@ class _PackSendPageState extends State<PackSendPage> {
       ),
     );
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(title: Text(widget.title, maxLines: 3)),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 16),
         children: [
