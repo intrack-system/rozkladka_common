@@ -628,6 +628,7 @@ class _RowDialogState extends State<_RowDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             SegmentedButton<bool>(
+              showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: true, label: Text('Надходження')),
                 ButtonSegment(value: false, label: Text('Вибуття')),
