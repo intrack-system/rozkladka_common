@@ -203,14 +203,9 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
     text: widget.card?.nomenclature,
   );
   late final _unit = TextEditingController(text: widget.card?.unit ?? 'шт.');
-  late final _metals = [
-    for (final m in widget.card?.metals ?? const <PreciousMetal>[])
-      (
-        TextEditingController(text: m.name),
-        TextEditingController(text: _num(m.grams)),
-      ),
-  ];
-  late bool _hasMetals = _metals.isNotEmpty;
+  late final _metals = PreciousMetalsController(
+    widget.card?.metals ?? const [],
+  );
   List<String> _warehouses = [];
   late String? _warehouse = widget.card?.warehouse;
   // Перше надходження — для нової картки.
@@ -236,15 +231,6 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
     });
   }
 
-  String? _need(String? v, String what) =>
-      (v ?? '').trim().isEmpty ? 'Вкажіть $what' : null;
-
-  String? _number(String? v, {bool required = false}) {
-    if ((v ?? '').trim().isEmpty) return required ? 'Вкажіть число' : null;
-    final n = _parse(v!);
-    return n == null || n < 0 ? 'Вкажіть число' : null;
-  }
-
   Future<void> _save() async {
     if (!_form.currentState!.validate() || _warehouse == null) return;
     String? text(TextEditingController c) =>
@@ -259,12 +245,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
       // внесені раніше значення зберігаються.
       brand: widget.card?.brand,
       norm: widget.card?.norm,
-      metals: _hasMetals
-          ? [
-              for (final (n, g) in _metals)
-                PreciousMetal(n.text.trim(), _parse(g.text)!),
-            ]
-          : const [],
+      metals: _metals.value,
       balance: widget.card?.balance ?? 0,
     );
     try {
@@ -341,82 +322,7 @@ class _StockCardFormScreenState extends State<StockCardFormScreen> {
               decoration: const InputDecoration(label: Text('Одиниця виміру')),
               validator: (v) => _need(v, 'одиницю'),
             ),
-            DropdownButtonFormField<bool>(
-              initialValue: _hasMetals,
-              isExpanded: true,
-              itemHeight: null,
-              isDense: false,
-              decoration: const InputDecoration(
-                label: Text('Дорогоцінні метали'),
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: false,
-                  child: Text('Немає дорогоцінних металів'),
-                ),
-                DropdownMenuItem(
-                  value: true,
-                  child: Text('Є дорогоцінні метали'),
-                ),
-              ],
-              onChanged: (v) => setState(() {
-                _hasMetals = v == true;
-                if (_hasMetals && _metals.isEmpty) {
-                  _metals.add((
-                    TextEditingController(),
-                    TextEditingController(),
-                  ));
-                }
-              }),
-            ),
-            if (_hasMetals) ...[
-              for (final (i, (n, g)) in _metals.indexed)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextFormField(
-                        controller: n,
-                        decoration: const InputDecoration(
-                          label: Text('Найменування, вид'),
-                        ),
-                        validator: (v) => _need(v, 'метал'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: TextFormField(
-                        controller: g,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          label: Text('Маса, г'),
-                        ),
-                        validator: (v) => _number(v, required: true),
-                      ),
-                    ),
-                    if (_metals.length > 1)
-                      IconButton(
-                        icon: const Icon(Icons.remove_circle_outline),
-                        tooltip: 'Прибрати',
-                        onPressed: () => setState(() => _metals.removeAt(i)),
-                      ),
-                  ],
-                ),
-              TextButton.icon(
-                onPressed: () => setState(
-                  () => _metals.add((
-                    TextEditingController(),
-                    TextEditingController(),
-                  )),
-                ),
-                icon: const Icon(Icons.add),
-                label: const Text('Ще дорогоцінний метал'),
-              ),
-            ],
+            PreciousMetalsField(controller: _metals),
             if (_isNew) ...[
               const SizedBox(height: 16),
               Text('Надходження', style: heading),
@@ -843,4 +749,125 @@ class _RowDialogState extends State<_RowDialog> {
       ),
     ],
   );
+}
+
+/// Дорогоцінні метали: «немає» чи «є» — найменування й маса, г (за формою
+/// наказу № 431). Той самий блок у картці запасу й у формах надходження.
+class PreciousMetalsController {
+  bool has;
+  final List<(TextEditingController, TextEditingController)> rows;
+
+  PreciousMetalsController([List<PreciousMetal> initial = const []])
+    : rows = [
+        for (final m in initial)
+          (
+            TextEditingController(text: m.name),
+            TextEditingController(text: _num(m.grams)),
+          ),
+      ],
+      has = initial.isNotEmpty;
+
+  /// Внесене (після перевірки форми).
+  List<PreciousMetal> get value => has
+      ? [
+          for (final (n, g) in rows)
+            PreciousMetal(n.text.trim(), _parse(g.text)!),
+        ]
+      : const [];
+}
+
+class PreciousMetalsField extends StatefulWidget {
+  final PreciousMetalsController controller;
+
+  const PreciousMetalsField({super.key, required this.controller});
+
+  @override
+  State<PreciousMetalsField> createState() => _PreciousMetalsFieldState();
+}
+
+class _PreciousMetalsFieldState extends State<PreciousMetalsField> {
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<bool>(
+          initialValue: c.has,
+          isExpanded: true,
+          itemHeight: null,
+          isDense: false,
+          decoration: const InputDecoration(label: Text('Дорогоцінні метали')),
+          items: const [
+            DropdownMenuItem(
+              value: false,
+              child: Text('Немає дорогоцінних металів'),
+            ),
+            DropdownMenuItem(value: true, child: Text('Є дорогоцінні метали')),
+          ],
+          onChanged: (v) => setState(() {
+            c.has = v == true;
+            if (c.has && c.rows.isEmpty) {
+              c.rows.add((TextEditingController(), TextEditingController()));
+            }
+          }),
+        ),
+        if (c.has) ...[
+          for (final (i, (n, g)) in c.rows.indexed)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextFormField(
+                    controller: n,
+                    decoration: const InputDecoration(
+                      label: Text('Найменування, вид'),
+                    ),
+                    validator: (v) => _need(v, 'метал'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: TextFormField(
+                    controller: g,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(label: Text('Маса, г')),
+                    validator: (v) => _number(v, required: true),
+                  ),
+                ),
+                if (c.rows.length > 1)
+                  IconButton(
+                    icon: const Icon(Icons.remove_circle_outline),
+                    tooltip: 'Прибрати',
+                    onPressed: () => setState(() => c.rows.removeAt(i)),
+                  ),
+              ],
+            ),
+          TextButton.icon(
+            onPressed: () => setState(
+              () => c.rows.add((
+                TextEditingController(),
+                TextEditingController(),
+              )),
+            ),
+            icon: const Icon(Icons.add),
+            label: const Text('Ще дорогоцінний метал'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+String? _need(String? v, String what) =>
+    (v ?? '').trim().isEmpty ? 'Вкажіть $what' : null;
+
+String? _number(String? v, {bool required = false}) {
+  if ((v ?? '').trim().isEmpty) return required ? 'Вкажіть число' : null;
+  final n = _parse(v!);
+  return n == null || n < 0 ? 'Вкажіть число' : null;
 }

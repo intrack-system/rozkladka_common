@@ -1,6 +1,6 @@
 name: rozkladka_common
 description: "Активація польових застосунків з InTrack і підписані знімки бази."
-version: 0.7.9
+version: 0.7.10
 publish_to: none
 
 environment:
