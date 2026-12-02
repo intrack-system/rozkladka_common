@@ -527,6 +527,39 @@ class _StockCardScreenState extends State<StockCardScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
         children: [
+          // Кнопки застосунку (надходження, розміщення) — вгорі картки.
+          if (widget.store.cardActions(c) case final actions
+              when actions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  for (final (i, a) in actions.indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(72),
+                          padding: const EdgeInsets.all(8),
+                        ),
+                        onPressed: () async {
+                          await a.open(context);
+                          _load();
+                        },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(a.icon),
+                            const SizedBox(height: 4),
+                            Text(a.label, textAlign: TextAlign.center),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           Text(
             [
               'Склад: ${c.warehouse}',

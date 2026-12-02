@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
+
 /// Книга складського обліку запасів (наказ Мінфіну № 431, вказівка Ярослава
 /// 28.11.2026) — спільна для РозкладкаС і РозкладкаЕ: картка запасу
 /// (вноситься один раз) і щоденний рух (надходження, вибуття, залишок,
@@ -105,6 +107,15 @@ String addSnapshotExport(String? stored, DateTime at) => jsonEncode([
 List<String> readSnapshotExports(String? stored) =>
     stored == null ? const [] : (jsonDecode(stored) as List).cast<String>();
 
+/// Кнопка вгорі картки запасу: застосунок сам відкриває свою сторінку.
+class StockCardAction {
+  final String label;
+  final IconData icon;
+  final Future<void> Function(BuildContext context) open;
+
+  const StockCardAction(this.label, this.icon, this.open);
+}
+
 /// Що застосунок дає книзі: картки, рух, запис.
 abstract class StockBookStore {
   /// Склади, які можна вказати в картці.
@@ -123,6 +134,10 @@ abstract class StockBookStore {
 
   /// Зміни заборонені (строк дії доступу минув).
   bool get readOnly => false;
+
+  /// Кнопки вгорі картки запасу (напр. «Інформація про надходження»,
+  /// «Розміщення на складі»); порожньо — без кнопок.
+  List<StockCardAction> cardActions(StockCard card) => const [];
 
   /// Документи вибуття для складу [warehouse] — вибір у «Рух майна»;
   /// порожньо — назва документа вписується вручну.
