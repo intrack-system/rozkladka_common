@@ -35,12 +35,18 @@ class StockBookScreen extends StatefulWidget {
   /// майно»).
   final bool canAdd;
 
+  /// Пошук угорі (за назвою чи номенклатурним номером) і олівець у картці.
+  final bool searchable;
+  final bool editable;
+
   const StockBookScreen({
     super.key,
     required this.store,
     this.title = 'Книга обліку запасів',
     this.help,
     this.canAdd = true,
+    this.searchable = false,
+    this.editable = true,
   });
 
   @override
@@ -49,6 +55,18 @@ class StockBookScreen extends StatefulWidget {
 
 class _StockBookScreenState extends State<StockBookScreen> {
   List<StockCard> _cards = [];
+  String _query = '';
+
+  List<StockCard> get _shown {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return _cards;
+    return [
+      for (final c in _cards)
+        if (c.name.toLowerCase().contains(q) ||
+            (c.nomenclature ?? '').toLowerCase().contains(q))
+          c,
+    ];
+  }
 
   @override
   void initState() {
@@ -103,7 +121,18 @@ class _StockBookScreenState extends State<StockBookScreen> {
         : ListView(
             padding: const EdgeInsets.only(bottom: 88),
             children: [
-              for (final c in _cards)
+              if (widget.searchable)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  child: TextField(
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      label: Text('Пошук: назва чи номенклатурний номер'),
+                    ),
+                    onChanged: (v) => setState(() => _query = v),
+                  ),
+                ),
+              for (final c in _shown)
                 ListTile(
                   title: Text(c.name),
                   subtitle: Text(
@@ -114,8 +143,13 @@ class _StockBookScreenState extends State<StockBookScreen> {
                       'залишок ${_num(c.balance)} ${c.unit}',
                     ].join(' · '),
                   ),
-                  onTap: () =>
-                      _open(StockCardScreen(store: widget.store, card: c)),
+                  onTap: () => _open(
+                    StockCardScreen(
+                      store: widget.store,
+                      card: c,
+                      editable: widget.editable,
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -433,7 +467,15 @@ class StockCardScreen extends StatefulWidget {
   final StockBookStore store;
   final StockCard card;
 
-  const StockCardScreen({super.key, required this.store, required this.card});
+  /// Олівець угорі — коригування картки.
+  final bool editable;
+
+  const StockCardScreen({
+    super.key,
+    required this.store,
+    required this.card,
+    this.editable = true,
+  });
 
   @override
   State<StockCardScreen> createState() => _StockCardScreenState();
@@ -501,20 +543,21 @@ class _StockCardScreenState extends State<StockCardScreen> {
       appBar: AppBar(
         title: Text(c.name, maxLines: 3),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            tooltip: 'Картка запасу',
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      StockCardFormScreen(store: widget.store, card: c),
-                ),
-              );
-              _load();
-            },
-          ),
+          if (widget.editable)
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: 'Картка запасу',
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        StockCardFormScreen(store: widget.store, card: c),
+                  ),
+                );
+                _load();
+              },
+            ),
         ],
       ),
       floatingActionButton: widget.store.readOnly
