@@ -22,10 +22,14 @@ class ReceiptItem {
   /// табличках немає — «інше майно».
   final String? storageCategory;
 
-  /// Субрахунок і напрям майна (склад) з одинадцятої колонки (InTrack
-  /// 1.113.0, `acc` і `wh`); у старих табличках немає.
-  final String? account;
-  final String? direction;
+  /// Одинадцята колонка (InTrack 1.113.0): графи інвентарної картки чи
+  /// книги складського обліку запасів — `t` (`os`/`stock`), `acc`
+  /// (субрахунок), `wh` (напрям майна), `mvo`, `purp`, `type`, `life`,
+  /// `edrpou`, `nom`; у старих табличках немає.
+  final Map<String, dynamic>? card;
+
+  String? get account => card?['acc'] as String?;
+  String? get direction => card?['wh'] as String?;
 
   const ReceiptItem({
     required this.uid,
@@ -38,11 +42,8 @@ class ReceiptItem {
     this.manufactureYear,
     required this.formularNumber,
     this.storageCategory,
-    this.account,
-    this.direction,
+    this.card,
   });
-
-  static Map? _card(List<dynamic> r) => r.length > 10 ? r[10] as Map? : null;
 
   /// Колонки за місцем; нові дописуються в кінець, тож зайві не заважають.
   factory ReceiptItem.fromRow(List<dynamic> r) => ReceiptItem(
@@ -56,8 +57,7 @@ class ReceiptItem {
     manufactureYear: (r[7] as num?)?.toInt(),
     formularNumber: r[8] as String,
     storageCategory: r.length > 9 ? r[9] as String? : null,
-    account: _card(r)?['acc'] as String?,
-    direction: _card(r)?['wh'] as String?,
+    card: r.length > 10 ? (r[10] as Map?)?.cast<String, dynamic>() : null,
   );
 }
 
