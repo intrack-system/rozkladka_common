@@ -50,4 +50,22 @@ void main() {
     ]);
     expect(row.storageCategory, 'comms');
   });
+
+  test('рядок таблички: субрахунок і напрям — одинадцята колонка', () {
+    final row = ReceiptItem.fromRow([
+      'u',
+      '1',
+      '',
+      'Р',
+      'шт.',
+      1,
+      null,
+      null,
+      '',
+      null,
+      {'t': 'os', 'acc': '1014', 'wh': 'Технічний напрямок'},
+    ]);
+    expect(row.account, '1014');
+    expect(row.direction, 'Технічний напрямок');
+  });
 }
