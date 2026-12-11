@@ -45,15 +45,23 @@ class ReceiptItem {
     this.card,
   });
 
+  /// Число з таблички: дробова кількість чи вартість може прийти й рядком
+  /// («2.500» — NUMERIC з бази обліку майна).
+  static double? _number(Object? v) => switch (v) {
+    num n => n.toDouble(),
+    String t => double.tryParse(t.trim().replaceAll(',', '.')),
+    _ => null,
+  };
+
   /// Колонки за місцем; нові дописуються в кінець, тож зайві не заважають.
   factory ReceiptItem.fromRow(List<dynamic> r) => ReceiptItem(
     uid: r[0] as String,
     inventoryNumber: r[1] as String,
     serialNumber: r[2] as String,
-    name: r[3] as String,
+    name: (r[3] as String).trim(),
     unit: r[4] as String,
-    quantity: (r[5] as num).toDouble(),
-    cost: (r[6] as num?)?.toDouble(),
+    quantity: _number(r[5]) ?? 1,
+    cost: _number(r[6]),
     manufactureYear: (r[7] as num?)?.toInt(),
     formularNumber: r[8] as String,
     storageCategory: r.length > 9 ? r[9] as String? : null,

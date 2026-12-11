@@ -68,4 +68,21 @@ void main() {
     expect(row.account, '1014');
     expect(row.direction, 'Технічний напрямок');
   });
+
+  test('рядок таблички: дробова кількість рядком, назва без пробілів', () {
+    final row = ReceiptItem.fromRow([
+      'u',
+      '1',
+      '',
+      ' Фарба ',
+      'кг',
+      '2.500',
+      '125.50',
+      null,
+      '',
+    ]);
+    expect(row.quantity, 2.5);
+    expect(row.cost, 125.5);
+    expect(row.name, 'Фарба');
+  });
 }
