@@ -43,6 +43,10 @@ class StockCard {
   final double? norm;
   final List<PreciousMetal> metals;
 
+  /// Ціна за одиницю, грн — партії одного номенклатурного номера з різною
+  /// ціною ведуться окремими картками; null — не вказано.
+  final double? price;
+
   /// Поточний залишок.
   final double balance;
 
@@ -55,6 +59,7 @@ class StockCard {
     this.brand,
     this.norm,
     this.metals = const [],
+    this.price,
     this.balance = 0,
   });
 }

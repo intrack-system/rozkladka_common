@@ -9,6 +9,9 @@ String _num(double v) => v == v.roundToDouble()
           .replaceFirst(RegExp(r'0+$'), '')
           .replaceAll('.', ',');
 
+/// Гроші — дві цифри після коми: 300,00.
+String _money(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
+
 double? _parse(String s) => double.tryParse(s.trim().replaceAll(',', '.'));
 
 String _date(String iso) {
@@ -139,6 +142,7 @@ class _StockBookScreenState extends State<StockBookScreen> {
                     [
                       if (c.nomenclature?.isNotEmpty ?? false)
                         'ном. № ${c.nomenclature}',
+                      if (c.price != null) '${_money(c.price!)} грн/${c.unit}',
                       c.warehouse,
                       'залишок ${_num(c.balance)} ${c.unit}',
                     ].join(' · '),
@@ -515,6 +519,7 @@ class _StockCardScreenState extends State<StockCardScreen> {
               if (c.nomenclature?.isNotEmpty ?? false)
                 'Номенклатурний номер: ${c.nomenclature}',
               'Одиниця виміру: ${c.unit}',
+              if (c.price != null) 'Ціна за одиницю: ${_money(c.price!)} грн',
               c.metals.isEmpty
                   ? 'Дорогоцінних металів немає'
                   : 'Дорогоцінні метали: ${c.metals.map((m) => '${m.name} — ${_num(m.grams)} г').join('; ')}',
