@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'p256.dart';
 
@@ -73,6 +74,10 @@ class Activation {
   /// Особовий склад підрозділу: кому можна передавати й від кого приймати.
   final List<StaffMember> staff;
 
+  /// Разовий ключ файла відновлення бази від InTrack (`rk`); null — QR-код
+  /// без нього.
+  final Uint8List? restoreKey;
+
   const Activation({
     required this.token,
     required this.aid,
@@ -92,6 +97,7 @@ class Activation {
     required this.issuedBy,
     this.staffId,
     this.staff = const [],
+    this.restoreKey,
   });
 
   StaffMember? get self => staff.where((m) => m.id == staffId).firstOrNull;
@@ -151,6 +157,7 @@ Activation verifyActivation(
     scanBefore: scanBefore,
     issuedBy: (body['by'] as String?) ?? '',
     staffId: sub['sid'] as int?,
+    restoreKey: body['rk'] == null ? null : fromB64u(body['rk'] as String),
     staff: [
       for (final r in (body['staff'] as List?) ?? const [])
         StaffMember(

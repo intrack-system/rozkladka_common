@@ -6,6 +6,7 @@ import 'activation_store.dart';
 import 'device_code.dart' as code;
 import 'device_key.dart';
 import 'operation_reports.dart';
+import 'restore_file.dart';
 import 'snapshot.dart';
 
 const lockedMessage =
@@ -51,6 +52,7 @@ class ActivationService extends ChangeNotifier {
   int _counter = 0;
   bool _askAuth = false;
   String? _deviceCode;
+  String? _restoredAid;
 
   bool get isActivated => activation != null;
 
@@ -82,6 +84,7 @@ class ActivationService extends ChangeNotifier {
     final data = await _store.read();
     _counter = (data['counter'] as int?) ?? 0;
     _askAuth = (data['askAuth'] as bool?) ?? false;
+    _restoredAid = data['restored'] as String?;
     final token = data['token'] as String?;
     final dev = data['dev'] as String?;
     if (token != null && dev != null) {
@@ -102,6 +105,7 @@ class ActivationService extends ChangeNotifier {
     if (activation != null) 'dev': activation!.deviceCode,
     'counter': _counter,
     'askAuth': _askAuth,
+    'restored': ?_restoredAid,
   });
 
   /// Код цього телефона; ключ створюється при першому зверненні.
@@ -121,6 +125,32 @@ class ActivationService extends ChangeNotifier {
     await _save();
     notifyListeners();
     return activation!;
+  }
+
+  /// Файл відновлення бази від InTrack ще можна прийняти: QR-код несе
+  /// разовий ключ і за цим доступом базу ще не відновлювали.
+  bool get canRestore =>
+      activation?.restoreKey != null && _restoredAid != activation!.aid;
+
+  /// Відкриває файл відновлення; кидає [ActivationException] з причиною.
+  RestorePack openRestore(List<int> bytes) {
+    if (!canRestore) {
+      throw const ActivationException(
+        'За цим доступом базу вже відновлено — файл приймається один раз',
+      );
+    }
+    return openRestoreFile(
+      bytes,
+      issuerSpki: issuerSpki,
+      activation: activation!,
+    );
+  }
+
+  /// Базу відновлено: повторно файл до цього доступу не приймається.
+  Future<void> markRestored() async {
+    _restoredAid = activation?.aid;
+    await _save();
+    notifyListeners();
   }
 
   Future<void> setAskAuth(bool value) async {
