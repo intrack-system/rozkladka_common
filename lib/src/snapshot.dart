@@ -8,6 +8,7 @@ typedef DerSigner = Future<Uint8List> Function(Uint8List message);
 
 /// Знімок `.rzs`: база зашифрована для InTrack (ECDH → HKDF → AES-256-GCM),
 /// заголовок підписаний ключем телефона. Формат — протокол активації.
+/// [extra] — додаткові поля заголовка (вид файла, номери звітів).
 Future<Uint8List> sealSnapshot({
   required List<int> db,
   required String app,
@@ -17,6 +18,7 @@ Future<Uint8List> sealSnapshot({
   required DerSigner sign,
   required List<int> issuerSpki,
   required DateTime time,
+  Map<String, Object?> extra = const {},
 }) async {
   final eph = generateKeyPair();
   final key = hkdfSha256(
@@ -27,6 +29,7 @@ Future<Uint8List> sealSnapshot({
   final iv = randomBytes(12);
   final sealed = aesGcmEncrypt(key, iv, utf8.encode(aid), db);
   final header = {
+    ...extra,
     'v': 1,
     'app': app,
     'aid': aid,

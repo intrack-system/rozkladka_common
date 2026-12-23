@@ -5,6 +5,7 @@ import 'activation.dart';
 import 'activation_store.dart';
 import 'device_code.dart' as code;
 import 'device_key.dart';
+import 'operation_reports.dart';
 import 'snapshot.dart';
 
 const lockedMessage =
@@ -137,8 +138,33 @@ class ActivationService extends ChangeNotifier {
   }
 
   /// Знімок `.rzs` для InTrack. Лічильник зберігається до віддачі файла,
-  /// тож номер ніколи не повторюється.
+  /// тож номер ніколи не повторюється. У заголовку — номер останнього
+  /// звіту після операції, який знімок уже містить.
   Future<Uint8List> seal(Uint8List db) async {
+    final reports = OperationReports.current;
+    final covered = reports?.lastNumber ?? 0;
+    final sealed = await _seal(db, {'r': covered});
+    await reports?.coverBySnapshot(covered);
+    return sealed;
+  }
+
+  /// Файл звітів після операцій для флешки — так само зашифрований і
+  /// підписаний, як знімок.
+  Future<Uint8List> sealReports(OperationReports reports) async {
+    final items = reports.items;
+    if (items.isEmpty) {
+      throw const ActivationException('Звітів для запису немає');
+    }
+    final sealed = await _seal(reports.payload(app), {
+      'kind': 'reports',
+      'rf': items.first.number,
+      'rt': items.last.number,
+    });
+    await reports.markWritten();
+    return sealed;
+  }
+
+  Future<Uint8List> _seal(Uint8List body, Map<String, Object?> extra) async {
     final a = activation;
     if (a == null) {
       throw const ActivationException('Застосунок не активовано');
@@ -149,7 +175,7 @@ class ActivationService extends ChangeNotifier {
     _counter++;
     await _save();
     return sealSnapshot(
-      db: db,
+      db: body,
       app: app,
       aid: a.aid,
       counter: _counter,
@@ -157,6 +183,7 @@ class ActivationService extends ChangeNotifier {
       sign: key.sign,
       issuerSpki: issuerSpki,
       time: _now(),
+      extra: extra,
     );
   }
 }

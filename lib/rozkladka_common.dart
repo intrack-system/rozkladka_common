@@ -6,6 +6,8 @@ export 'src/activation_service.dart';
 export 'src/device_code.dart' show formatDeviceCode;
 export 'src/issuer_key.dart';
 export 'src/locked_errors.dart';
+export 'src/operation_reports.dart';
+export 'src/screens/operation_reports_screen.dart';
 export 'src/receipt_sheet.dart';
 export 'src/screens/activation_blocked_screen.dart';
 export 'src/snapshot_share.dart';
