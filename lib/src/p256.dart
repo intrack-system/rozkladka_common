@@ -169,3 +169,35 @@ Uint8List randomBytes(int length) {
   final r = Random.secure();
   return Uint8List.fromList(List.generate(length, (_) => r.nextInt(256)));
 }
+
+/// Підпис ECDSA SHA-256 (детермінований, RFC 6979) у DER — як Keystore.
+Uint8List signEs256Der(ECPrivateKey key, List<int> message) {
+  final sig =
+      (ECDSASigner(SHA256Digest(), HMac(SHA256Digest(), 64))
+                ..init(true, PrivateKeyParameter<ECPrivateKey>(key)))
+              .generateSignature(Uint8List.fromList(message))
+          as ECSignature;
+  List<int> integer(BigInt v) {
+    var bytes = _bigIntBytes(v, 32).toList();
+    while (bytes.length > 1 && bytes.first == 0 && bytes[1] & 0x80 == 0) {
+      bytes = bytes.sublist(1);
+    }
+    if (bytes.first & 0x80 != 0) bytes = [0, ...bytes];
+    return [0x02, bytes.length, ...bytes];
+  }
+
+  final body = [...integer(sig.r), ...integer(sig.s)];
+  return Uint8List.fromList([0x30, body.length, ...body]);
+}
+
+/// Ключ за закритою частиною (32 байти).
+AsymmetricKeyPair<ECPublicKey, ECPrivateKey> keyPairFromScalar(List<int> d) {
+  final k = _bytesBigInt(d);
+  return AsymmetricKeyPair(
+    ECPublicKey(curve.G * k, curve),
+    ECPrivateKey(k, curve),
+  );
+}
+
+/// Закрита частина ключа — 32 байти.
+Uint8List scalarBytes(ECPrivateKey key) => _bigIntBytes(key.d!, 32);
