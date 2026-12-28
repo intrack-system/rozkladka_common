@@ -109,7 +109,9 @@ class Activation {
 
 /// Перевіряє QR-код: підпис ключем InTrack, застосунок і код цього телефона.
 /// [firstScan] — ще й строк сканування; при повторному читанні збереженого
-/// доступу він не важить.
+/// доступу він не важить. [deviceCode] з ПІБ (15 символів) приймає й QR-код,
+/// виданий раніше на код без ПІБ (12) того самого телефона; [personName] —
+/// ПІБ, введене на телефоні, — замінює номер особи з QR-коду.
 Activation verifyActivation(
   String token, {
   required List<int> issuerSpki,
@@ -117,6 +119,7 @@ Activation verifyActivation(
   required String deviceCode,
   required DateTime now,
   bool firstScan = true,
+  String? personName,
 }) {
   const fail = ActivationException.new;
   final body = _verifiedBody(token.trim(), issuerSpki);
@@ -124,8 +127,17 @@ Activation verifyActivation(
     throw fail('Невідома версія QR-коду');
   }
   if (body['app'] != app) throw fail('QR-код видано для іншого застосунку');
-  if (body['dev'] != deviceCode) {
+  final dev = body['dev'] as String? ?? '';
+  if (dev.length < 11 ||
+      !deviceCode.startsWith(dev.substring(0, 11)) ||
+      dev.length > deviceCode.length) {
     throw fail('QR-код видано для іншого телефона');
+  }
+  if (dev.length == 15 && dev != deviceCode) {
+    throw fail(
+      'QR-код видано на інше ПІБ: кількість букв у прізвищі, імені чи по '
+      'батькові не збігається з введеним на цьому телефоні',
+    );
   }
   final sub = body['sub'] as Map<String, dynamic>;
   final dept = body['dept'] as Map<String, dynamic>;
@@ -140,9 +152,11 @@ Activation verifyActivation(
     token: token.trim(),
     aid: body['aid'] as String,
     app: app,
-    deviceCode: deviceCode,
+    deviceCode: dev,
     personId: sub['id'] as int,
-    personName: sub['name'] as String,
+    personName: dev.length == 15 && personName != null
+        ? personName
+        : sub['name'] as String,
     position: (sub['position'] as String?) ?? '',
     departmentId: dept['id'] as int,
     departmentName: dept['name'] as String,

@@ -97,4 +97,33 @@ void main() {
     await s.seal(Uint8List(1));
     expect(authCalls, 1);
   });
+
+  test('ПІБ на телефоні: код з кількістю букв, ім\'я з телефона', () async {
+    final s = service();
+    await s.load();
+    await s.setPersonName('  Іваненко   Петро Іванович ');
+    expect(await s.deviceCode(), vectors['device_code_pib']);
+    await expectLater(
+      s.activate(vectors['activation_pib_other_token']),
+      throwsA(isA<ActivationException>()),
+    );
+    final a = await s.activate(vectors['activation_pib_token']);
+    expect(a.personName, 'Іваненко Петро Іванович');
+    expect(a.position, 'Посада №153');
+    expect(
+      () => s.setPersonName('Інше Ім\'я'),
+      throwsA(isA<ActivationException>()),
+    );
+    final again = service();
+    await again.load();
+    expect(again.activation?.personName, 'Іваненко Петро Іванович');
+  });
+
+  test('ПІБ введено, QR-код ще на код без ПІБ — приймається', () async {
+    final s = service();
+    await s.load();
+    await s.setPersonName('Іваненко Петро Іванович');
+    final a = await s.activate(vectors['activation_token']);
+    expect(a.personName, vectors['activation_payload']['sub']['name']);
+  });
 }

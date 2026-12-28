@@ -51,8 +51,11 @@ class ActivationService extends ChangeNotifier {
   Activation? activation;
   int _counter = 0;
   bool _askAuth = false;
-  String? _deviceCode;
   String? _restoredAid;
+
+  /// ПІБ, введене особою на телефоні (InTrack 1.143.0). Зберігається лише в
+  /// стані активації, не в базі й не в знімку: на сервер не йде.
+  String? personName;
 
   bool get isActivated => activation != null;
 
@@ -85,6 +88,7 @@ class ActivationService extends ChangeNotifier {
     _counter = (data['counter'] as int?) ?? 0;
     _askAuth = (data['askAuth'] as bool?) ?? false;
     _restoredAid = data['restored'] as String?;
+    personName = data['pib'] as String?;
     final token = data['token'] as String?;
     final dev = data['dev'] as String?;
     if (token != null && dev != null) {
@@ -95,6 +99,7 @@ class ActivationService extends ChangeNotifier {
         deviceCode: dev,
         now: _now(),
         firstScan: false,
+        personName: personName,
       );
     }
     notifyListeners();
@@ -106,11 +111,31 @@ class ActivationService extends ChangeNotifier {
     'counter': _counter,
     'askAuth': _askAuth,
     'restored': ?_restoredAid,
+    'pib': ?personName,
   });
 
-  /// Код цього телефона; ключ створюється при першому зверненні.
-  Future<String> deviceCode() async =>
-      _deviceCode ??= code.deviceCode(await key.publicKey());
+  /// Код цього телефона; ключ створюється при першому зверненні. З ПІБ — 15
+  /// символів (з кількістю букв), без — 12.
+  Future<String> deviceCode() async {
+    final spki = await key.publicKey();
+    final name = personName;
+    return name == null
+        ? code.deviceCode(spki)
+        : code.deviceCodeWithName(spki, name);
+  }
+
+  /// ПІБ особи, що експлуатує застосунок, — до активації. Змінене ПІБ дає
+  /// новий код телефона: виданий на старий QR-код не відкриється.
+  Future<void> setPersonName(String fullName) async {
+    if (isActivated) {
+      throw const ActivationException(
+        'Застосунок уже активовано — ПІБ змінити не можна',
+      );
+    }
+    personName = fullName.trim().split(RegExp(r'\s+')).join(' ');
+    await _save();
+    notifyListeners();
+  }
 
   /// Відкриває QR-код або вміст файлу `.rza`. Новий код того самого
   /// телефона замінює попередній (продовження на новий рік).
@@ -121,6 +146,7 @@ class ActivationService extends ChangeNotifier {
       app: app,
       deviceCode: await deviceCode(),
       now: _now(),
+      personName: personName,
     );
     await _save();
     notifyListeners();

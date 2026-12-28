@@ -26,8 +26,19 @@ class ActivationScreen extends StatefulWidget {
 }
 
 class _ActivationScreenState extends State<ActivationScreen> {
-  late final Future<String> _code = widget.service.deviceCode();
+  Future<String>? _code;
+  String? _codeFor;
   String? _error;
+
+  /// Код перераховується, лише коли змінилось ПІБ.
+  Future<String> get _currentCode {
+    final name = widget.service.personName;
+    if (_code == null || _codeFor != name) {
+      _codeFor = name;
+      _code = widget.service.deviceCode();
+    }
+    return _code!;
+  }
 
   Future<void> _apply(String? token) async {
     if (token == null) return;
@@ -72,8 +83,10 @@ class _ActivationScreenState extends State<ActivationScreen> {
           children: [
             if (widget.service.activation case final a?)
               _ActivationCard(service: widget.service, activation: a)
+            else if (widget.service.personName == null)
+              _PersonNameForm(service: widget.service)
             else
-              _NotActivated(code: _code),
+              _NotActivated(service: widget.service, code: _currentCode),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -82,26 +95,29 @@ class _ActivationScreenState extends State<ActivationScreen> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _scan,
-              icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Сканувати QR-код'),
-            ),
-            const SizedBox(height: 8),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                'QR-код надіслали на цей телефон (пошта, WhatsApp)? Збережіть '
-                'зображення й на екрані сканування натисніть значок зображення '
-                '(для серії — оберіть усі зображення).',
+            if (widget.service.isActivated ||
+                widget.service.personName != null) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _scan,
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text('Сканувати QR-код'),
               ),
-            ),
-            OutlinedButton.icon(
-              onPressed: _openFile,
-              icon: const Icon(Icons.file_open),
-              label: const Text('Відкрити файл активації'),
-            ),
+              const SizedBox(height: 8),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  'QR-код надіслали на цей телефон (пошта, WhatsApp)? Збережіть '
+                  'зображення й на екрані сканування натисніть значок зображення '
+                  '(для серії — оберіть усі зображення).',
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: _openFile,
+                icon: const Icon(Icons.file_open),
+                label: const Text('Відкрити файл активації'),
+              ),
+            ],
           ],
         ),
       ),
@@ -109,10 +125,130 @@ class _ActivationScreenState extends State<ActivationScreen> {
   }
 }
 
+/// Перший крок (InTrack 1.143.0): ПІБ особи, що експлуатує застосунок. З
+/// нього — кількість букв у коді телефона; саме ПІБ з телефона не йде.
+class _PersonNameForm extends StatefulWidget {
+  final ActivationService service;
+
+  /// Відкрито окремою сторінкою («Змінити ПІБ») — закрити після підтвердження.
+  final bool popOnDone;
+
+  const _PersonNameForm({required this.service, this.popOnDone = false});
+
+  @override
+  State<_PersonNameForm> createState() => _PersonNameFormState();
+}
+
+class _PersonNameFormState extends State<_PersonNameForm> {
+  final _form = GlobalKey<FormState>();
+  final _parts = List.generate(3, (_) => TextEditingController());
+
+  @override
+  void initState() {
+    super.initState();
+    final words = (widget.service.personName ?? '').split(' ');
+    for (var i = 0; i < 3 && i < words.length; i++) {
+      _parts[i].text = words[i];
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _parts) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    if (!_form.currentState!.validate()) return;
+    await widget.service.setPersonName(
+      _parts.map((c) => c.text.trim()).where((t) => t.isNotEmpty).join(' '),
+    );
+    if (widget.popOnDone && mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Одне слово без пробілів: прізвище з дефісом чи апострофом — можна.
+    String? word(String? v, {bool required = true}) {
+      final t = (v ?? '').trim();
+      if (t.isEmpty) return required ? 'Обов\'язкове поле' : null;
+      return t.contains(' ') ? 'Одним словом, без пробілів' : null;
+    }
+
+    const labels = ['Прізвище', 'Ім\'я', 'По батькові (якщо є)'];
+    return Form(
+      key: _form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Хто користуватиметься застосунком',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Введіть своє прізвище, ім\'я та по батькові. Вони лишаються на '
+            'цьому телефоні; у коді телефона — лише кількість букв, за якою '
+            'посадова особа перевірить, що QR-код видається саме вам.',
+          ),
+          for (var i = 0; i < 3; i++)
+            TextFormField(
+              controller: _parts[i],
+              decoration: InputDecoration(labelText: labels[i]),
+              textCapitalization: TextCapitalization.words,
+              validator: (v) => word(v, required: i < 2),
+            ),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: _confirm, child: const Text('Підтвердити')),
+        ],
+      ),
+    );
+  }
+}
+
 class _NotActivated extends StatelessWidget {
+  final ActivationService service;
   final Future<String> code;
 
-  const _NotActivated({required this.code});
+  const _NotActivated({required this.service, required this.code});
+
+  /// ПІБ закріплене за кодом: змінене дає новий код і потребує нового QR.
+  Future<void> _changeName(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Змінити ПІБ?'),
+        content: const Text(
+          'Код телефона зміниться. QR-код, виданий на поточний код, не '
+          'відкриється — новий код треба знову передати посадовій особі.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Скасувати'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Змінити'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('ПІБ')),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [_PersonNameForm(service: service, popOnDone: true)],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -122,6 +258,15 @@ class _NotActivated extends StatelessWidget {
       children: [
         Text('Застосунок не активовано', style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Особа'),
+          subtitle: Text(service.personName ?? ''),
+          trailing: TextButton(
+            onPressed: () => _changeName(context),
+            child: const Text('Змінити ПІБ'),
+          ),
+        ),
         const Text(
           'Передайте код телефона посадовій особі, що веде облік майна. '
           'Вона видасть QR-код активації (або файл), який відкривається тут.',
@@ -180,7 +325,7 @@ class _ActivationCard extends StatelessWidget {
           if (service.isLocked) const ActivationLockedBanner(),
           row('Особа', a.personName),
           if (a.position.isNotEmpty) row('Посада', a.position),
-          row('Підрозділ', a.departmentName),
+          // Підрозділ (InTrack 1.143.0) — у QR-коді є, на екрані не показується.
           if (a.self case final me?) row('Номер у списку', '${me.id}'),
           if (a.staff.isNotEmpty)
             row('Особовий склад у списку', '${a.staff.length}'),

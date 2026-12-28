@@ -25,6 +25,28 @@ String _checkChar(String data) {
   return _alphabet[sum % 32];
 }
 
-/// `XXXX-XXXX-XXXX` — для показу людині.
-String formatDeviceCode(String code) =>
-    '${code.substring(0, 4)}-${code.substring(4, 8)}-${code.substring(8)}';
+/// Кількість букв у прізвищі, імені, по батькові (по 5 біт — до 31).
+/// Апостроф, дефіс не рахуються; по батькові немає — 0.
+List<int> letterCounts(String fullName) {
+  final words = fullName.trim().split(RegExp(r'\s+'));
+  final letter = RegExp(r'\p{L}', unicode: true);
+  return [
+    for (var i = 0; i < 3; i++)
+      i < words.length ? letter.allMatches(words[i]).length.clamp(0, 31) : 0,
+  ];
+}
+
+/// Код з ПІБ (InTrack 1.143.0): 11 символів відбитка + 3 кількості букв +
+/// контрольний = 15. Адміністратор звіряє кількості з маскою — і видає QR
+/// саме тій особі, що ввела ПІБ на цьому телефоні.
+String deviceCodeWithName(List<int> spkiDer, String fullName) {
+  final data =
+      deviceCode(spkiDer).substring(0, 11) +
+      letterCounts(fullName).map((n) => _alphabet[n]).join();
+  return data + _checkChar(data);
+}
+
+/// `XXXXX-XXXXX-XXXXX` (з ПІБ) чи `XXXX-XXXX-XXXX` — для показу людині.
+String formatDeviceCode(String code) => code.length == 15
+    ? '${code.substring(0, 5)}-${code.substring(5, 10)}-${code.substring(10)}'
+    : '${code.substring(0, 4)}-${code.substring(4, 8)}-${code.substring(8)}';
