@@ -11,7 +11,7 @@ Pod::Spec.new do |s|
                        DESC
   s.homepage         = 'https://github.com/intrack-system/rozkladka_common'
   s.license          = { :type => 'Proprietary' }
-  s.author           = { 'Любомир Фальфушинський' => '' }
+  s.author           = { 'Ярослав та Любомир Фальфушинські' => '' }
   s.source           = { :path => '.' }
   s.source_files = 'rozkladka_common/Sources/rozkladka_common/**/*'
   s.dependency 'Flutter'
